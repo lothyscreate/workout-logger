@@ -4,13 +4,13 @@ An installable workout logger with gym-specific routines, calendar history, insi
 
 Live app: https://lothyscreate.github.io/workout-logger/
 
-## Lift ranks (v23)
+## Lift ranks (v24)
 
-Open **Stats → Lift ranks**. Every logged lift/setup has a personal Iron → Bronze → Silver → Gold → Platinum → Diamond rank, XP bar and progress record. Apartment, University and Previous gym remain separate; machine labels, units and left/right arms retain independent collections. Earn 20 XP per lift/setup and training date, plus 10 for a completed next-day/24-hour check-in. Additional sets or repeated sessions on the same date do not multiply XP. Honest pain reporting gets the same credit; rest days do not remove XP. Workout completion shows earned logging XP.
+Open **Stats → Lift ranks**. Strength performance now drives the prominent Iron → Diamond badge, percentile band and milestone bar. The bundled Gravitus reference covers **101 exercises**, including dumbbells, cables and machines. Automatic name/equipment matching is editable per gym/setup/side. Paired dumbbell loads can be logged per hand or as a combined pair. Unmatched movements receive an explicit missing-reference state, not a fabricated strength percentile.
 
-Standard free-barbell **squat, bench press and deadlift** also support age/bodyweight/category-aware external reference bands, after confirming technique and total bar-plus-plates load. Choose community research or competition cohorts and inspect the other population side by side. The bundled competition reference processes 4,079,444 OpenPowerlifting rows; the community reference uses published numerical values from a 74,892-submission Strength Level study. Neither is a general-population ranking. Other exercises receive personal ranks and a link to broader exercise standards, not fabricated cross-machine percentiles.
+Each result displays its source, sample size, available adjustments and load convention. Eight barbell movements offer bodyweight brackets; other Gravitus exercise curves pool bodyweights, and none support age adjustment. Machine comparisons are approximate because machine designs differ. Existing age/bodyweight-aware OpenPowerlifting and published research comparisons remain available for standard barbell squat, bench and deadlift. Read [wider exercise data and calculations](data/gym-reference-notes.md) and [competition/research notes](data/strength-reference-notes.md).
 
-Current comparison estimates use eligible 1–10-rep sets from the last 90 days and the current profile. Missing demographics, unknown units, ambiguous exercise variants, inadequate cohort size and reduced-range/aggravating observations cannot produce an external rank. A maximum test is never required. Recovery mode can pause strength milestone prompts while preserving logging/check-in XP. See [source, filtering and calculation notes](data/strength-reference-notes.md).
+Logging XP remains in a separate consistency section and never determines a strength rank. Existing workout, gym and equipment history is unchanged. Reference data is bundled for offline use; no measurements are sent to the external sources. Recovery still excludes aggravating and reduced-range sets and can pause milestone prompts. A maximum test is never required.
 
 ## Shoulder Recovery Mode (v23)
 

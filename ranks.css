@@ -58,3 +58,15 @@
   .rank-benchmark summary > span { float:none; display:block; margin-top:5px; }
 }
 @media(prefers-reduced-motion:reduce){.rank-progress i { transition:none; }}
+.rank-header p { font-size:1rem; line-height:1.5; }
+.rank-card-head p,.rank-personal-label,.rank-personal-label strong { font-size:.875rem; }
+.rank-benchmark { margin:0 0 16px; border-top:0; padding-top:0; }
+.rank-benchmark p,.rank-benchmark summary,.rank-consistency summary,.rank-match summary { font-size:.875rem; line-height:1.6; }
+.rank-match { margin:18px 0; padding:12px; background:var(--surface-2); border-radius:10px; }
+.rank-match label { margin-top:12px; }
+.rank-match select { width:100%; min-width:0; max-width:100%; }
+.rank-adjustment { color:var(--ink); border-left:2px solid var(--muted); padding-left:10px; }
+.rank-unmatched { display:grid; place-items:center; width:44px; height:50px; border:1px dashed var(--line); border-radius:12px; color:var(--muted); }
+.rank-consistency { color:var(--muted); margin-bottom:16px; }
+.rank-profile .field,.rank-match .field { min-width:0; }
+.rank-profile select { max-width:100%; }

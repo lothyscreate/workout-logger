@@ -19,8 +19,8 @@
     'F|60-79':{n:294,squat:[.74,.99,1.26,1.45],bench:[.51,.64,.82,.92],deadlift:[1.03,1.35,1.65,1.82]}
   };
   const band=(age,bands)=>bands.find(([lo,hi])=>age>=lo&&age<hi+1)?.join('-')||null;
-  function settings(raw={}){raw=raw||{};return {...raw,source:['community','tested','all'].includes(raw.source)?raw.source:'community',sex:['profile','M','F','Mx'].includes(raw.sex)?raw.sex:'profile',confirmations:raw.confirmations||{},updatedAt:raw.updatedAt||null};}
-  function mergeSettings(a,b){a=settings(a);b=settings(b);const stamp=v=>Date.parse(v?.updatedAt||'')||0;const main=stamp(b)>stamp(a)?b:a;const confirmations={...a.confirmations};for(const [key,value] of Object.entries(b.confirmations))if(!confirmations[key]||stamp(value)>stamp(confirmations[key]))confirmations[key]=value;return {...main,confirmations};}
+  function settings(raw={}){raw=raw||{};return {...raw,source:['gravitus','community','tested','all'].includes(raw.source)?raw.source:'gravitus',sex:['profile','M','F','Mx'].includes(raw.sex)?raw.sex:'profile',confirmations:raw.confirmations||{},matches:raw.matches||{},updatedAt:raw.updatedAt||null};}
+  function mergeSettings(a,b){a=settings(a);b=settings(b);const stamp=v=>Date.parse(v?.updatedAt||'')||0;const main=stamp(b)>stamp(a)?b:a;const out={...main};for(const field of ['confirmations','matches']){out[field]={...a[field]};for(const [key,value] of Object.entries(b[field]))if(!out[field][key]||stamp(value)>stamp(out[field][key]))out[field][key]=value;}return out;}
   function tier(value,thresholds=xpThresholds){let index=0;for(let i=1;i<thresholds.length;i++)if(value>=thresholds[i])index=i;return {index,name:tiers[index],floor:thresholds[index],next:thresholds[index+1]??null,progress:index===thresholds.length-1?100:Math.max(0,Math.min(100,(value-thresholds[index])/(thresholds[index+1]-thresholds[index])*100))};}
   function standardLift(ex){
     const name=String(ex.name||'').trim().toLowerCase().replace(/[-_]/g,' ').replace(/\s+/g,' ');
@@ -37,13 +37,14 @@
       for(const ex of session.exercises||[])for(const side of D.unilateral(ex)?['left','right']:[null]){
         if(!String(ex.name||'').trim())continue;
         const key=JSON.stringify([D.exerciseKey(ex),side]);
-        if(!groups.has(key))groups.set(key,{key,gymId:D.gymId(gym),exercise:ex,side,points:[],dates:new Set(),followupDates:new Set()});
+        if(!groups.has(key))groups.set(key,{key,gymId:D.gymId(gym),exercise:ex,side,points:[],observations:[],dates:new Set(),followupDates:new Set()});
         const group=groups.get(key), entries=(ex.sets||[]).map(set=>({entry:side?set[side]||{}:set,pain:set.recovery}));
         const logged=entries.filter(({entry})=>Number(entry.reps)>0||Number(entry.holdSeconds)>0);
         if(!logged.length)continue;
         const day=new Date(D.timestamp(session)).toLocaleDateString('en-CA');group.dates.add(day);
         if(R.number(session.recovery?.nextMorning)!==null&&['yes','no'].includes(session.recovery?.returned24)&&Date.parse(session.recovery.nextMorningRecordedAt||'')>=D.timestamp(session)+8*3600000)group.followupDates.add(day);
         group.exercise=ex;
+        group.observations.push(...logged.map(p=>({...p,date:session.finishedAt,timestamp:D.timestamp(session),sessionId:session.id,exercise:ex,session})));
         const best=logged.map(({entry,pain})=>({entry,pain,estimate:estimate(entry)})).filter(x=>x.estimate!==null).sort((a,b)=>b.estimate-a.estimate)[0];
         if(best)group.points.push({...best,date:session.finishedAt,timestamp:D.timestamp(session),sessionId:session.id,exercise:ex,session});
       }
@@ -63,6 +64,10 @@
     return null;
   }
   function comparison(group,profile,config,reference,source=config.source,now=Date.now()){
+    if(source==='gravitus'||!standardLift(group.exercise)){
+      const gym=root.GymRankDomain||(typeof require==='function'?require('./gym-ranks-core.js'):null);
+      return gym?gym.comparison(group,profile,config,now):{available:false,source:'gravitus',reason:'Exercise reference data could not be loaded. Reload the app.'};
+    }
     const lift=standardLift(group.exercise), s=settings(config), sex=s.sex==='profile'?({male:'M',female:'F'}[profile.gender]||null):s.sex;
     const weight=Number(profile.weight)*(profile.weightUnit==='kg'?1:KG),age=Number(profile.age);
     const problem=reason=>({available:false,reason,source,lift});

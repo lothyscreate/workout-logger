@@ -56,7 +56,7 @@ function app() {
     setTimeout:()=>0,clearTimeout:()=>{},setInterval:()=>0,clearInterval:()=>{},confirm:()=>true});
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../recovery-core.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(__dirname,'../recovery-ui.js'),'utf8'),context);
-  for (const file of ['strength-reference.js','ranks-core.js','ranks-ui.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),context);
+  for (const file of ['strength-reference.js','gym-reference.js','ranks-core.js','gym-ranks-core.js','ranks-ui.js']) vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),context);
   let source = fs.readFileSync(path.join(__dirname,'../app.js'),'utf8').replaceAll('\r\n','\n');
   source=source.replace(/\nrender\(\);\nvoid initCloud\(\);\nvoid initServiceWorker\(\);\s*$/,'');
   vm.runInContext(source,context);
@@ -171,13 +171,13 @@ test('new exercise loads default to pounds independently of body-weight units',(
   assert.equal(a.run('workoutFromTemplate({name:"Saved kg routine",exercises:[{loadUnit:"kg",sets:[]}]}).exercises[0].loadUnit'),'kg');
 });
 
-test('entry page and offline cache ship the same complete v23 asset set',()=>{
+test('entry page and offline cache ship the same complete v24 asset set',()=>{
   const root=path.join(__dirname,'..');
   const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
   const sw=fs.readFileSync(path.join(root,'service-worker.js'),'utf8');
-  for(const asset of ['styles.css','gym-core.js','recovery-core.js','recovery-ui.js','recovery.css','strength-reference.js','ranks-core.js','ranks-ui.js','ranks.css','app.js']) {
-    assert.ok(html.includes(`./${asset}?v=23`));
-    assert.ok(sw.includes(`./${asset}?v=23`));
+  for(const asset of ['styles.css','gym-core.js','recovery-core.js','recovery-ui.js','recovery.css','strength-reference.js','gym-reference.js','ranks-core.js','gym-ranks-core.js','ranks-ui.js','ranks.css','app.js']) {
+    assert.ok(html.includes(`./${asset}?v=24`));
+    assert.ok(sw.includes(`./${asset}?v=24`));
     assert.ok(fs.existsSync(path.join(root,asset)));
   }
   assert.ok(html.indexOf('gym-core.js') < html.indexOf('app.js?v='));

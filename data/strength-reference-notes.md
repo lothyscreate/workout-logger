@@ -1,6 +1,6 @@
 # Strength reference provenance
 
-The app computes approximate reference bands locally. It never uploads workout or profile information to either source. Personal XP ranks are separate from population comparisons.
+The app computes approximate reference bands locally. It never uploads workout or profile information to these sources. Logging XP is separate from strength rankings. This file describes the powerlift references; see [Gravitus exercise comparisons](gym-reference-notes.md) for the additional 101-exercise catalog introduced in v24.
 
 ## OpenPowerlifting
 

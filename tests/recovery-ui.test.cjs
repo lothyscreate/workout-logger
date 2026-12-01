@@ -13,7 +13,7 @@ function app(t, saved) {
   const w=dom.window;
   w.structuredClone=structuredClone;w.confirm=()=>true;w.scrollTo=()=>{};w.HTMLElement.prototype.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
   if(saved)w.localStorage.setItem('codex.workoutLoggerWeb.v1',JSON.stringify(saved));
-  for(const file of ['gym-core.js','recovery-core.js','recovery-ui.js','strength-reference.js','ranks-core.js','ranks-ui.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),dom.getInternalVMContext(),{filename:file});
+  for(const file of ['gym-core.js','recovery-core.js','recovery-ui.js','strength-reference.js','gym-reference.js','ranks-core.js','gym-ranks-core.js','ranks-ui.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),dom.getInternalVMContext(),{filename:file});
   const run=code=>vm.runInContext(code,dom.getInternalVMContext());
   const find=selector=>{const el=w.document.querySelector(selector);assert.ok(el,'Missing control '+selector);return el;};
   const click=selector=>find(selector).click();
@@ -138,4 +138,23 @@ test('rank profile controls rerender and recovery removes strength milestone pro
   assert.equal(a.data().profile.age,'25');assert.equal(a.data().ranking.sex,'M');
   assert.match(a.find('.rank-card').textContent,/20 XP/);assert.match(a.find('.rank-pause').textContent,/paused/);
   assert.equal(a.w.document.querySelector('.rank-next'),null);
+});
+
+test('non-powerlift strength ranks render, load conventions recalculate and matches survive reload/cloud merge',t=>{
+  const session={id:'curl-session',title:'Pull',gymId:'apartment',finishedAt:new Date(Date.now()-86400000).toISOString(),exercises:[{id:'curl',name:'Dumbbell Curl',equipment:'Dumbbells',loadUnit:'lb',sets:[{weight:70,reps:10}]}]};
+  const a=app(t,{sessions:[session],selectedGymId:'apartment',profile:{weight:80,weightUnit:'kg',age:25,gender:'male'}});
+  a.click('[data-tab="strength"]');a.click('[data-rank-view="ranks"]');
+  assert.match(a.find('.rank-card-head').textContent,/Strength rank/);assert.match(a.find('.rank-benchmark').textContent,/21,003 lifters/);
+  assert.match(a.find('.rank-adjustment').textContent,/not adjusted for bodyweight or age/);
+  a.fill('[data-rank-match-field="loadBasis"]','pair');
+  assert.match(a.find('.rank-card-head').textContent,/Silver/);assert.match(a.find('.rank-database-result').textContent,/46.7 lb e1RM per hand/);
+  assert.equal(a.data().sessions[0].exercises[0].sets[0].weight,70);
+  a.fill('[data-rank-match-field="exerciseId"]','hammer-curl');
+  assert.match(a.find('.rank-match').textContent,/Matched to Hammer Curl/);
+  const saved=JSON.parse(a.w.localStorage.getItem('codex.workoutLoggerWeb.v1')),b=app(t,saved);
+  assert.equal(Object.values(b.data().ranking.matches)[0].exerciseId,'hammer-curl');
+  const merged=b.run('mergeCloudStates(state,'+JSON.stringify({sessions:[session],ranking:{source:'community'}})+')');
+  assert.equal(Object.values(merged.ranking.matches)[0].exerciseId,'hammer-curl');
+  a.fill('[data-rank-match-field="exerciseId"]','none');
+  assert.match(a.find('.rank-card-head').textContent,/Unranked/);assert.match(a.find('.rank-benchmark').textContent,/No strength score is invented/);
 });

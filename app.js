@@ -8,7 +8,7 @@ const storageWarningCooldownMs = 15000;
 const cloudSyncDebounceMs = 2000;
 const cloudErrorToastCooldownMs = 30000;
 const criticalBackupReasons = new Set(["finish-workout", "auto-complete-workout", "cloud-merge", "delete-session"]);
-const appVersion = "v22";
+const appVersion = "v23";
 const domain = globalThis.WorkoutDomain;
 const maxActiveWorkoutSeconds = 4 * 60 * 60;
 const cloudConfig = window.WORKOUT_LOGGER_CLOUD ?? {};
@@ -304,6 +304,7 @@ function exportBackup() {
 }
 function wireAccessibleControls() {
   document.querySelectorAll("input, textarea, select").forEach((field, index) => {
+    if (field.closest("label")) return;
     const label = field.closest(".field")?.querySelector("label");
     if (label) { if (!field.id) field.id = `field-${index}`; label.htmlFor = field.id; }
     else if (!field.getAttribute("aria-label")) field.setAttribute("aria-label", field.placeholder || "Value");
@@ -379,7 +380,7 @@ function render() {
         ${renderHeaderActions()}
       </header>
       ${renderGymBar()}
-      <div class="layout ${state.activeWorkout && selectedTab === "train" ? "training-layout" : ""}">
+      <div class="layout ${(state.activeWorkout && selectedTab === "train") || selectedTab === "recovery" || (selectedTab === "strength" && strengthView === "ranks") ? "training-layout" : ""}">
         <aside class="sidebar">
           ${renderSidebar()}
         </aside>
@@ -394,6 +395,8 @@ function render() {
     `;
     app.dataset.ready = "true";
     wireEvents();
+    wireRecovery();
+    wireRanks();
     wireAccessibleControls();
     startTimerRefresh();
   } catch (error) {
@@ -465,6 +468,7 @@ function renderTabs() {
       ${tabButton("calendar", "Days", "calendar")}
       ${tabButton("advice", "Insights", "target")}
       ${tabButton("strength", "Stats", "chart")}
+      ${tabButton("recovery", "Recovery", "target")}
     </nav>
   `;
 }
@@ -615,6 +619,7 @@ function renderStrengthExerciseButton(key) {
 }
 
 function renderMain() {
+  if (selectedTab === "recovery") return renderRecoveryDashboard();
   if (selectedTab === "templates") return renderTemplatesMain();
   if (selectedTab === "calendar") return renderCalendarMain();
   if (selectedTab === "advice") return renderAdviceMain();
@@ -626,6 +631,7 @@ function renderTrainMain() {
   if (state.activeWorkout) return renderActiveWorkout();
   const selectedTemplate = templatesAtGym().find(template => template.id === selectedTemplateId) ?? templatesAtGym()[0];
   return `
+    ${renderRecoveryEntry()}
     ${renderTemplateImport()}
     <div class="section-head">
       <h2>Ready to train</h2>
@@ -659,6 +665,7 @@ function renderActiveWorkout() {
   const workout = state.activeWorkout;
   const calorieEstimate = estimateWorkoutCalories(workout);
   return `
+    ${renderRecoveryEntry()}
     <div class="section-head">
       <h2>In session <span class="gym-badge">${escapeHtml(domain.gymName(workout.gymId))}</span></h2>
       <div class="action-row">
@@ -687,6 +694,7 @@ function renderActiveWorkout() {
       ${renderWorkoutGymField(workout, "active")}
       ${renderCalorieNote(calorieEstimate)}
     </details>
+    ${renderRecoverySession(workout, "active")}
     <div class="exercise-list">
       ${workout.exercises.map((exercise, index) => renderEditableExercise(exercise, index, "active")).join("")}
     </div>
@@ -805,6 +813,10 @@ function renderAdviceMain() {
 }
 
 function renderStrengthMain() {
+  return renderStrengthNavigation() + (strengthView === "ranks" ? renderRanks() : renderStrengthTrend());
+}
+
+function renderStrengthTrend() {
   const names = trackedExerciseNames();
   const selected = names.includes(selectedStrengthExercise) ? selectedStrengthExercise : names[0];
   if (!selected) return `<div class="empty"><h2>A fresh baseline</h2><p>Log weight and reps at ${escapeHtml(domain.gymName(state.selectedGymId))} to start a progress chart. Your other gyms stay separate.</p></div>`;
@@ -892,6 +904,7 @@ function renderSessionDetail(session) {
         <div class="stat"><strong>${averageRir(session.exercises)}</strong><span>Avg RIR</span></div>
       </section>
       ${renderCalorieNote(calorieEstimate)}
+      ${renderRecoverySession(session, sessionScope(session.id))}
       <div class="exercise-list">
         ${session.exercises.map(exercise => renderReadOnlyExercise(exercise)).join("")}
       </div>
@@ -940,6 +953,7 @@ function renderSessionEditor(session) {
         </div>
       </section>
       ${renderCalorieNote(calorieEstimate)}
+      ${renderRecoverySession(session, scope)}
       <div class="exercise-list">
         ${session.exercises.map((exercise, index) => renderEditableExercise(exercise, index, scope)).join("")}
       </div>
@@ -963,7 +977,7 @@ function renderReadOnlyExercise(exercise) {
         </div>
       </div>
       <div class="sets">
-        ${exercise.sets.map((set, index) => renderReadOnlySet(set, index, unilateral)).join("")}
+        ${exercise.sets.map((set, index) => renderReadOnlySet(set, index, unilateral) + renderRecoveryReadOnlySet(set)).join("")}
       </div>
     </section>
   `;
@@ -975,7 +989,7 @@ function renderReadOnlySet(set, index, unilateral) {
       <div class="set-row">
         <div class="set-number">#${index + 1}</div>
         <div class="stat"><strong>${displaySetValue(set.weight)}</strong><span>Weight</span></div>
-        <div class="stat"><strong>${displaySetValue(set.reps)}</strong><span>Reps</span></div>
+        <div class="stat"><strong>${displaySetValue(set.holdSeconds ?? set.reps)}</strong><span>${set.holdSeconds !== undefined ? "Seconds" : "Reps"}</span></div>
         <div class="stat"><strong>${displaySetValue(set.rir)}</strong><span>RIR</span></div>
         <div></div>
       </div>
@@ -1030,6 +1044,7 @@ function renderEditableExercise(exercise, index, scope) {
       ${renderTrackingToggle(exercise, index, scope)}
       ${renderPreviousSession(exercise, scope)}
       ${renderMuscleBias(exercise.name)}
+      ${renderRecoveryAssessment(exercise, index, scope)}
       <div class="sets">
         ${exercise.sets.map((set, setIndex) => renderSetRow(set, index, setIndex, scope)).join("")}
       </div>
@@ -1058,6 +1073,7 @@ function renderTemplateExerciseEditor(exercise, index) {
       ${renderEquipmentFields(exercise, index, "template")}
       ${renderTrackingToggle(exercise, index, "template")}
       ${renderMuscleBias(exercise.name)}
+      ${renderRecoveryAssessment(exercise, index, "template")}
       <div class="field" style="margin-top:12px">
         <label>Preset notes</label>
         <textarea data-bind="template.exercise.${index}.notes">${escapeHtml(exercise.notes)}</textarea>
@@ -1075,6 +1091,7 @@ function renderDragHandle(scope, index) {
 }
 
 function renderTrackingToggle(exercise, index, scope) {
+  if (exercise.recovery?.rehabId === "iso-er") return '<p class="rc-caption">Timed holds for the affected shoulder. Use comfortable, submaximal pressure; stop well before fatigue or failure.</p>';
   const unilateral = isUnilateralExercise(exercise);
   return `
     <div class="segmented" aria-label="Tracking mode">
@@ -1089,6 +1106,7 @@ function renderSetRow(set, exerciseIndex, setIndex, scope) {
   const exercise = exerciseForSet(scope, exerciseIndex);
   if (isUnilateralExercise(exercise)) return renderUnilateralSetRow(set, exerciseIndex, setIndex, scope, exerciseName);
   const previous = previousSetForExercise(exercise, setIndex, null, scope);
+  const hold = exercise.recovery?.rehabId === "iso-er";
   return `
     <div class="set-row">
       <div class="set-number">#${setIndex + 1}</div>
@@ -1097,8 +1115,8 @@ function renderSetRow(set, exerciseIndex, setIndex, scope) {
         <input type="text" inputmode="decimal" autocomplete="off" value="${escapeAttribute(set.weight ?? "")}" placeholder="${previousPlaceholder(previous, "weight")}" data-bind="${scope}.set.${exerciseIndex}.${setIndex}.weight">
       </div>
       <div class="field">
-        <label>Reps</label>
-        <input type="text" inputmode="numeric" autocomplete="off" value="${escapeAttribute(set.reps ?? "")}" placeholder="${previousPlaceholder(previous, "reps")}" data-bind="${scope}.set.${exerciseIndex}.${setIndex}.reps">
+        <label>${hold ? "Seconds" : "Reps"}</label>
+        <input type="text" inputmode="numeric" autocomplete="off" value="${escapeAttribute((hold ? set.holdSeconds : set.reps) ?? "")}" placeholder="${hold ? "20" : previousPlaceholder(previous, "reps")}" data-bind="${scope}.set.${exerciseIndex}.${setIndex}.${hold ? "holdSeconds" : "reps"}">
       </div>
       <div class="field">
         <label>RIR</label>
@@ -1106,6 +1124,7 @@ function renderSetRow(set, exerciseIndex, setIndex, scope) {
       </div>
       <button class="icon-button" title="Remove set" data-action="remove-set" data-scope="${scope}" data-exercise-index="${exerciseIndex}" data-set-index="${setIndex}">${icon("x")}</button>
     </div>
+    ${renderRecoverySet(set, exerciseIndex, setIndex, scope)}
   `;
 }
 
@@ -1117,6 +1136,7 @@ function renderUnilateralSetRow(set, exerciseIndex, setIndex, scope, exerciseNam
         <button class="icon-button" title="Remove set" data-action="remove-set" data-scope="${scope}" data-exercise-index="${exerciseIndex}" data-set-index="${setIndex}">${icon("x")}</button>
       </div>
       ${["left", "right"].map(side => renderSideSetFields(set, exerciseIndex, setIndex, scope, exerciseName, side)).join("")}
+      ${renderRecoverySet(set, exerciseIndex, setIndex, scope)}
     </div>
   `;
 }
@@ -1277,6 +1297,7 @@ function wireEvents() {
   document.querySelectorAll("[data-strength-exercise]").forEach(element => {
     element.addEventListener("click", () => {
       selectedStrengthExercise = element.dataset.strengthExercise;
+      strengthView = "trends";
       render();
     });
   });
@@ -1305,6 +1326,7 @@ function wireEvents() {
           }
         }
         updateBinding(field.dataset.bind, field.value);
+        refreshRecoveryLive();
         if (field.dataset.bind.includes(".exercise.")) refreshExerciseContext(field.closest(".exercise-card"));
       } catch (error) {
         console.error("Workout Logger input save failed", error);
@@ -1589,6 +1611,7 @@ function completeActiveWorkout(options = {}) {
     autoCompleteSource: options.autoCompleteSource ?? null
   });
   session.calorieEstimate = estimateWorkoutCalories(session);
+  const rankAward = rankAwardForWorkout(state.sessions, [session, ...state.sessions], session.gymId);
   archiveCompletedSession(session);
   state.sessions = mergeById([session], state.sessions)
     .filter(item => !state.deletedSessionIds?.includes(item.id))
@@ -1605,7 +1628,7 @@ function completeActiveWorkout(options = {}) {
   } else if (options.skipRender !== true) {
     render();
   }
-  if (!options.silent) showToast(options.toastMessage ?? "Workout finished");
+  if (!options.silent) showToast((options.toastMessage ?? "Workout finished") + rankAward);
   return session;
 }
 
@@ -1717,6 +1740,7 @@ function saveTemplate() {
         id: exercise.id ?? uuid(),
         name: exercise.name.trim(),
         notes: exercise.notes.trim(),
+        ...(exercise.recovery ? {recovery:deepClone(exercise.recovery)} : {}),
         equipment: String(exercise.equipment || "").trim(),
         loadUnit: domain.unit(exercise),
         trackingMode: isUnilateralExercise(exercise) ? "unilateral" : "bilateral",
@@ -1839,6 +1863,7 @@ function newWorkout(title, exercises) {
     updatedAt: now,
     restSeconds: "",
     workoutNotes: "",
+    ...(state.recovery?.enabled ? {recovery:{episodeId:recoveryCore.episode(state.recovery).id,side:recoveryCore.episode(state.recovery).side,region:recoveryCore.episode(state.recovery).region}} : {}),
     exercises
   };
 }
@@ -1852,6 +1877,7 @@ function workoutFromTemplate(template, title = template.name) {
       equipment: exercise.equipment || "",
       loadUnit: domain.unit(exercise),
       notes: exercise.notes,
+      ...(exercise.recovery ? {recovery:deepClone(exercise.recovery)} : {}),
       trackingMode: isUnilateralExercise(exercise) ? "unilateral" : "bilateral",
       sets: [newSet()]
     }))
@@ -2264,6 +2290,7 @@ function rirToNumber(value) {
 }
 
 function maxForSetField(field) {
+  if (field === "holdSeconds") return 600;
   if (field === "weight") return 2000;
   return 100;
 }
@@ -2479,7 +2506,9 @@ function hydrateState(rawState) {
     templates: Array.isArray(rawState.templates) ? rawState.templates : [],
     activeWorkout: rawState.activeWorkout ?? null,
     sessions: Array.isArray(rawState.sessions) ? rawState.sessions : [],
-    schemaVersion: 2,
+    schemaVersion: 3,
+    recovery: recoveryCore.settings(rawState.recovery),
+    ranking: rankCore.settings(rawState.ranking),
     selectedGymId: domain.gyms.some(gym => gym.id === rawState.selectedGymId) ? rawState.selectedGymId : "apartment",
     deletedTemplateIds: Array.isArray(rawState.deletedTemplateIds) ? rawState.deletedTemplateIds : [],
     deletedSessionIds: Array.isArray(rawState.deletedSessionIds) ? rawState.deletedSessionIds : [],
@@ -2529,6 +2558,8 @@ function hydrateSet(set = {}, trackingMode = "bilateral") {
     weight: normalizeSetFieldValue("weight", set.weight ?? ""),
     reps: normalizeSetFieldValue("reps", set.reps ?? ""),
     rir: normalizeSetFieldValue("rir", set.rir ?? ""),
+    ...(set.holdSeconds !== undefined ? {holdSeconds:normalizeSetFieldValue("holdSeconds", set.holdSeconds)} : {}),
+    ...(set.recovery ? {recovery:recoveryCore.painRecord(set.recovery)} : {}),
     left: hydrateSideSet(set.left),
     right: hydrateSideSet(set.right)
   };
@@ -2630,6 +2661,8 @@ function latestStateTimestamp(value) {
     candidates.push(template.updatedAt, template.startedAt);
   }
   candidates.push(value?.profile?.updatedAt);
+  candidates.push(value?.recovery?.updatedAt, ...(value?.recovery?.episodes ?? []).map(e => e.updatedAt));
+  candidates.push(value?.ranking?.updatedAt);
   if (value?.activeWorkout) candidates.push(value.activeWorkout.updatedAt, value.activeWorkout.startedAt);
   const latest = candidates
     .map(item => (item ? new Date(item).getTime() : 0))
@@ -2647,6 +2680,8 @@ function stateHasUserData(value) {
     value?.activeWorkout ||
     (value?.sessions ?? []).length ||
     (value?.templates ?? []).length ||
+    value?.recovery?.updatedAt ||
+    value?.ranking?.updatedAt ||
     profileDataScore(hydrateProfile(value?.profile)) > 0
   );
 }
@@ -2655,7 +2690,9 @@ function mergeCloudStates(localValue, remoteValue) {
   const local = hydrateState(localValue ?? {});
   const remote = hydrateState(remoteValue ?? {});
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
+    recovery: recoveryCore.mergeSettings(local.recovery, remote.recovery),
+    ranking: rankCore.mergeSettings(local.ranking, remote.ranking),
     selectedGymId: local.selectedGymId,
     deletedTemplateIds: [...new Set([...local.deletedTemplateIds, ...remote.deletedTemplateIds])],
     templates: mergeById(local.templates, remote.templates),
@@ -3481,6 +3518,11 @@ function refreshExerciseContext(card) {
   if (bias) bias.outerHTML = renderMuscleBias(exercise.name);
   const previous = card.querySelector(".previous-session");
   if (previous) previous.outerHTML = renderPreviousSession(exercise, scope);
+  const recovery = card.querySelector("[data-rc-assessment]");
+  if (recovery) {
+    recovery.outerHTML = renderRecoveryAssessment(exercise, Number(card.dataset.exerciseIndex), scope);
+    wireRecovery(card);
+  }
   card.querySelectorAll("input[data-bind]").forEach(input => {
     const parts = input.dataset.bind.split(".");
     if (parts[1] !== "set") return;

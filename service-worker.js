@@ -1,10 +1,17 @@
-const cacheName = "workout-logger-v22";
+const cacheName = "workout-logger-v23";
 const assets = [
   "./",
   "./index.html",
-  "./styles.css?v=22",
-  "./gym-core.js?v=22",
-  "./app.js?v=22",
+  "./styles.css?v=23",
+  "./gym-core.js?v=23",
+  "./recovery-core.js?v=23",
+  "./recovery-ui.js?v=23",
+  "./recovery.css?v=23",
+  "./ranks-core.js?v=23",
+  "./ranks-ui.js?v=23",
+  "./strength-reference.js?v=23",
+  "./ranks.css?v=23",
+  "./app.js?v=23",
   "./cloud-config.js",
   "./manifest.webmanifest",
   "./icon.svg"

@@ -1,0 +1,60 @@
+.rank-view { margin:0 0 22px; }
+.rank-header { display:flex; justify-content:space-between; align-items:center; gap:16px; margin:20px 0; }
+.rank-header h2 { font-size:clamp(26px,5vw,40px); font-weight:750; letter-spacing:-.04em; margin:6px 0; }
+.rank-header p { font-size:13px; color:var(--muted); }
+.rank-emblem { --rank-color:#b3b9c9; display:inline-block; position:relative; width:46px; height:52px; color:var(--rank-color); flex-shrink:0; }
+.rank-emblem svg { width:100%; height:100%; stroke:currentColor; stroke-width:2; }
+.rank-emblem svg path:first-child { fill:currentColor; fill-opacity:.08; }
+.rank-emblem b { position:absolute; top:17px; left:0; right:0; text-align:center; font-size:12px; font-weight:800; font-variant-numeric:tabular-nums; }
+.rank-emblem-large { width:86px; height:98px; }
+.rank-emblem-large b { font-size:22px; top:32px; }
+.rank-tier-0 { --rank-color:#b3b9c9; }
+.rank-tier-1 { --rank-color:#dc9a74; }
+.rank-tier-2 { --rank-color:#d1daeb; }
+.rank-tier-3 { --rank-color:#ebc46a; }
+.rank-tier-4 { --rank-color:#85dbc9; }
+.rank-tier-5 { --rank-color:#a6beff; }
+.rank-emblem.rank-tier-1,.rank-emblem.rank-tier-2,.rank-emblem.rank-tier-3,.rank-emblem.rank-tier-4,.rank-emblem.rank-tier-5 { color:var(--rank-color); }
+.rank-season { display:grid; padding:20px; border:1px solid var(--line); border-left:3px solid var(--red); border-radius:16px; background:var(--surface); }
+.rank-season strong { font-size:24px; display:block; margin:8px 0 12px; }
+.rank-season strong small { font-size:13px; color:var(--muted); margin-left:10px; font-weight:500; }
+.rank-progress { height:6px; width:100%; background:var(--surface-3); border-radius:4px; overflow:hidden; }
+.rank-progress i { display:block; height:100%; background:var(--rank-color,var(--red)); transition:width .45s ease; }
+.rank-season .rc-caption:last-child { margin-top:10px; }
+.rank-collection { display:grid; gap:16px; }
+.rank-card { padding:20px; border:1px solid var(--line); background:var(--surface); border-radius:18px; }
+.rank-card-head { display:flex; align-items:center; gap:12px; margin-bottom:18px; }
+.rank-card-head h3 { margin:0 0 4px; font-size:18px; }
+.rank-card-head p { color:var(--muted); font-size:11px; margin:0; }
+.rank-card-head > div { min-width:0; overflow-wrap:anywhere; flex:1; }
+.rank-personal-label { text-align:right; color:var(--muted); font-size:10px; flex-shrink:0; }
+.rank-personal-label strong { display:block; color:var(--rank-color); font-size:15px; margin-top:3px; }
+.rank-xp { display:flex; justify-content:space-between; color:var(--muted); font-size:11px; margin:8px 0 16px; }
+.rank-xp strong { color:var(--ink); }
+.rank-facts { display:flex; flex-wrap:wrap; gap:10px 20px; font-size:11px; color:var(--muted); }
+.rank-facts b { color:var(--ink); font-weight:600; }
+.rank-pause { font-size:12px; color:#e4c197; border-left:2px solid #8b674b; padding:8px 12px; margin:16px 0; background:#251f1a; border-radius:0 8px 8px 0; }
+.rank-benchmark { margin:18px 0; border-block:1px solid var(--line); padding:14px 0; }
+.rank-benchmark summary { font-size:12px; font-weight:600; cursor:pointer; }
+.rank-benchmark summary > span { float:right; font-size:11px; color:var(--muted); font-weight:400; }
+.rank-benchmark p { line-height:1.6; font-size:12px; }
+.rank-database-result { display:flex; gap:12px; align-items:center; margin:16px 0 10px; }
+.rank-database-result strong { display:block; font-size:23px; margin:4px 0; }
+.rank-database-result small { font-size:13px; margin-left:6px; color:var(--muted); }
+.rank-database-result p { margin:0; color:var(--muted); }
+.rank-next { padding:10px 12px; border-radius:8px; background:var(--surface-2); }
+.rank-source-link { color:var(--muted); font-size:12px; text-underline-offset:3px; }
+.rank-ladder { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; margin:20px 0; }
+.rank-ladder > div { display:flex; flex-direction:column; align-items:center; gap:5px; font-size:11px; }
+.rank-ladder span:last-child { color:var(--muted); }
+@media(max-width:620px){
+  .rank-card { padding:15px; }
+  .rank-card-head { gap:9px; }
+  .rank-card-head h3 { font-size:16px; }
+  .rank-card-head .rank-emblem { width:38px; height:43px; }
+  .rank-card-head .rank-emblem b { top:14px; font-size:10px; }
+  .rank-personal-label { font-size:9px; }
+  .rank-ladder { grid-template-columns:repeat(3,1fr); gap:20px; }
+  .rank-benchmark summary > span { float:none; display:block; margin-top:5px; }
+}
+@media(prefers-reduced-motion:reduce){.rank-progress i { transition:none; }}

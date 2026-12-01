@@ -1,0 +1,141 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const {JSDOM, VirtualConsole} = require('jsdom');
+
+// DOM/event tests, not a replacement for a visual browser review. No network, cloud account or real storage.
+function app(t, saved) {
+  const errors=[];
+  const vc=new VirtualConsole();vc.on('jsdomError',error=>errors.push(error.message));vc.on('error',(...args)=>errors.push(args.join(' ')));
+  const dom=new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>',{url:'http://localhost/',runScripts:'outside-only',virtualConsole:vc,pretendToBeVisual:true});
+  const w=dom.window;
+  w.structuredClone=structuredClone;w.confirm=()=>true;w.scrollTo=()=>{};w.HTMLElement.prototype.scrollTo=()=>{};w.HTMLElement.prototype.scrollIntoView=()=>{};
+  if(saved)w.localStorage.setItem('codex.workoutLoggerWeb.v1',JSON.stringify(saved));
+  for(const file of ['gym-core.js','recovery-core.js','recovery-ui.js','strength-reference.js','ranks-core.js','ranks-ui.js','app.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,'..',file),'utf8'),dom.getInternalVMContext(),{filename:file});
+  const run=code=>vm.runInContext(code,dom.getInternalVMContext());
+  const find=selector=>{const el=w.document.querySelector(selector);assert.ok(el,'Missing control '+selector);return el;};
+  const click=selector=>find(selector).click();
+  const fill=(selector,value)=>{const el=find(selector);if(el.type==='checkbox')el.checked=value;else el.value=value;el.dispatchEvent(new w.Event(el.type==='range'?'input':'change',{bubbles:true}));};
+  const data=()=>JSON.parse(run('JSON.stringify(state)'));
+  t.after(()=>{dom.window.close();assert.deepEqual(errors,[],'No render/event errors');});
+  return {dom,w,run,find,click,fill,data,errors};
+}
+test('enable mode, log pain and warning signs, add an alternative and finish without changing original sets',async t=>{
+  const a=app(t);
+  a.click('[data-tab="recovery"]');
+  assert.match(a.find('main.main').textContent,/suspected shoulder problem/);
+  a.fill('[data-rc-kind="settings"][data-rc-key="enabled"]',true);
+  a.click('[data-tab="train"]');a.click('[data-action="start-empty"]');a.click('[data-action="add-active-exercise"]');
+  a.fill('[data-bind="active.exercise.0.name"]','Chest Press');
+  assert.match(a.find('[data-rc-assessment]').textContent,/Moderate concern/);
+  a.fill('[data-bind="active.set.0.0.weight"]','12.75');a.fill('[data-bind="active.set.0.0.reps"]','10');
+  assert.equal(a.data().activeWorkout.exercises[0].sets[0].recovery,undefined);
+  a.fill('[data-rc-kind="set"][data-rc-key="pain"]','4');
+  assert.equal(a.data().activeWorkout.exercises[0].sets[0].recovery.pain,4);
+  assert.match(a.find('.rc-assessment-live').textContent,/No PR/);
+  a.fill('[data-rc-kind="set"][data-rc-key="sensation"]','sharp');
+  a.click('[data-rc-action="zero-pain"]');
+  assert.match(a.find('.rc-pain-action').textContent,/Stop shoulder loading/);
+  a.click('[data-rc-action="alternative"]');
+  assert.equal(a.data().activeWorkout.exercises.length,2);
+  assert.equal(a.data().activeWorkout.exercises[0].sets[0].weight,12.75);
+  assert.equal(a.data().activeWorkout.exercises[1].sets[0].weight,'');
+  a.fill('[data-rc-kind="workout"][data-rc-key="before"]','0');
+  a.fill('[data-rc-kind="workout"][data-rc-key="after"]','3');
+  a.click('[data-action="finish-workout"]');
+  assert.equal(a.data().activeWorkout,null);assert.equal(a.data().sessions.length,1);
+  assert.match(a.find('.session-detail').textContent,/Shoulder pain: 0\/10/);
+  const record=a.data().sessions[0];assert.equal(record.recovery.after,3);assert.deepEqual(record.exercises[0].sets[0].recovery.flags,[]);
+});
+test('rehab builder records actual timed holds, keeps warmups separate and preserves backups',t=>{
+  const a=app(t);
+  a.click('[data-tab="recovery"]');a.fill('[data-rc-rehab="iso-er"]',true);a.click('[data-rc-action="start-rehab"]');
+  assert.equal(a.data().activeWorkout.kind,'rehabilitation');
+  const iso=a.data().activeWorkout.exercises.findIndex(e=>e.recovery.rehabId==='iso-er');
+  a.fill(`[data-bind="active.set.${iso}.0.holdSeconds"]`,'20');
+  a.click(`[data-rc-action="zero-pain"][data-rc-ex="${iso}"]`);
+  assert.equal(a.data().activeWorkout.exercises[iso].sets[0].holdSeconds,20);
+  assert.equal(a.data().activeWorkout.exercises[iso].sets[0].reps,'');
+  a.click('[data-action="finish-workout"]');
+  assert.match(a.find('.session-detail').textContent,/Seconds/);
+  const saved=JSON.parse(a.w.localStorage.getItem('codex.workoutLoggerWeb.v1'));
+  const b=app(t,saved);assert.equal(b.data().sessions[0].exercises[iso].sets[0].holdSeconds,20);
+  b.click('[data-tab="recovery"]');assert.match(b.find('.rc-metrics').textContent,/1 \/ 4/);
+});
+test('historical check-ins persist, cloud merge retains pain and disabling mode preserves episode records',t=>{
+  const now=Date.now(),session={id:'old',title:'Push',gymId:'university',startedAt:new Date(now-2*86400000-3600000).toISOString(),finishedAt:new Date(now-2*86400000).toISOString(),revisionAt:new Date(now-2*86400000).toISOString(),recovery:{episodeId:'shoulder-initial',before:0,after:1},exercises:[{id:'e',name:'Chest Press',loadUnit:'lb',sets:[{id:'s',weight:30,reps:10,recovery:{pain:1}}]}]};
+  const a=app(t,{sessions:[session],recovery:{enabled:true}});
+  a.click('[data-rc-action="checkin"]');
+  a.fill('[data-rc-kind="workout"][data-rc-key="nextMorning"]','2');a.fill('[data-rc-kind="workout"][data-rc-key="returned24"]','no');
+  assert.equal(a.data().selectedGymId,'university');assert.equal(a.data().sessions[0].recovery.nextMorning,2);
+  const merged=a.run('mergeCloudStates(state,'+JSON.stringify({sessions:[session]})+')');assert.equal(merged.sessions[0].recovery.returned24,'no');
+  a.click('[data-tab="recovery"]');a.fill('[data-rc-kind="settings"][data-rc-key="enabled"]',false);
+  assert.equal(a.data().sessions[0].recovery.nextMorning,2);
+  a.click('[data-tab="train"]');a.click('[data-action="start-empty"]');a.click('[data-action="add-active-exercise"]');
+  assert.equal(a.w.document.querySelector('.rc-set'),null);assert.equal(a.data().activeWorkout.recovery,undefined);
+});
+test('template recovery setup survives save and a new workout, controls remain labelled',t=>{
+  const a=app(t,{recovery:{enabled:true}});
+  a.click('[data-tab="templates"]');a.click('[data-action="new-template"]');
+  a.fill('[data-bind="template.exercise.0.name"]','Chest press');
+  a.fill('[data-rc-kind="exercise"][data-rc-key="rom"]','60');
+  a.fill('[data-rc-kind="exercise"][data-rc-key="grip"]','Neutral');
+  a.click('[data-action="save-template"]');
+  assert.equal(a.data().templates[0].exercises[0].recovery.rom,60);
+  a.click('[data-tab="train"]');a.click('[data-action="start-template"]');
+  assert.equal(a.data().activeWorkout.exercises[0].recovery.grip,'Neutral');
+  for(const el of a.w.document.querySelectorAll('[data-rc-kind]'))assert.ok(el.closest('label')||el.getAttribute('aria-label'));
+});
+test('unilateral set pain applies to the selected shoulder and survives tracking changes',t=>{
+  const a=app(t,{recovery:{enabled:true}});a.click('[data-action="start-empty"]');a.click('[data-action="add-active-exercise"]');
+  a.click('[data-action="set-tracking-mode"][data-mode="unilateral"]');a.fill('[data-bind="active.set.0.0.right.reps"]','12');
+  a.fill('[data-rc-kind="set"][data-rc-key="pain"]','2');
+  a.click('[data-action="set-tracking-mode"][data-mode="bilateral"]');
+  assert.equal(a.data().activeWorkout.exercises[0].sets[0].recovery.pain,2);
+  assert.equal(a.data().activeWorkout.exercises[0].sets[0].right.reps,12);
+});
+test('episodes keep old records attached and lock their side after logging begins',t=>{
+  const a=app(t,{recovery:{enabled:true}});a.click('[data-action="start-empty"]');
+  const original=a.data().activeWorkout.recovery.episodeId;
+  a.click('[data-tab="recovery"]');assert.equal(a.find('[data-rc-kind="episode"][data-rc-key="side"]').disabled,true);
+  a.click('[data-rc-action="new-episode"]');a.fill('[data-rc-kind="episode"][data-rc-key="side"]','left');
+  assert.notEqual(a.data().recovery.activeEpisodeId,original);
+  assert.equal(a.data().activeWorkout.recovery.episodeId,original);
+  assert.equal(a.data().activeWorkout.recovery.side,'right');
+  assert.equal(a.data().recovery.episodes.find(e=>e.id===a.data().recovery.activeEpisodeId).side,'left');
+});
+test('stage advancement checks actual eligibility, resets review and never declares healed',t=>{
+  const now=Date.now(),sessions=[2,5,8].map(day=>({id:'r'+day,gymId:'apartment',title:'Rehab',kind:'rehabilitation',startedAt:new Date(now-day*86400000-3600000).toISOString(),finishedAt:new Date(now-day*86400000).toISOString(),recovery:{episodeId:'shoulder-initial',before:0,after:0,nextMorning:0,nextMorningRecordedAt:new Date(now-(day-1)*86400000).toISOString(),returned24:'yes'},exercises:[{id:'ex',name:'Band external rotations',recovery:{rehabId:'band-er',rom:60},sets:[{reps:12,weight:0,rir:4,recovery:{pain:0}}]}]}));
+  const a=app(t,{sessions,recovery:{enabled:true}});a.click('[data-tab="recovery"]');
+  assert.equal(a.find('[data-rc-action="advance-stage"]').disabled,true);
+  for(const key of ['function','control','capacity','guidance'])a.fill(`[data-rc-kind="criteria"][data-rc-key="${key}"]`,true);
+  a.click('[data-rc-action="review-stage"]');assert.equal(a.find('[data-rc-action="advance-stage"]').disabled,false);
+  a.click('[data-rc-action="advance-stage"]');assert.equal(a.data().recovery.episodes[0].phase,1);
+  assert.deepEqual(a.data().recovery.episodes[0].criteria,{});assert.equal(a.find('[data-rc-action="advance-stage"]').disabled,true);
+  assert.match(a.find('main.main').textContent,/no automatic “healed” status/i);
+});
+test('lift collection compares both references after confirmation, remembers settings and preserves history navigation',t=>{
+  const session={id:'s',gymId:'apartment',title:'Push',startedAt:new Date(Date.now()-2*86400000-3600000).toISOString(),finishedAt:new Date(Date.now()-2*86400000).toISOString(),exercises:[{id:'e',name:'Bench Press',equipment:'Barbell',loadUnit:'kg',sets:[{weight:80,reps:5,rir:2}]}]};
+  const a=app(t,{sessions:[session],profile:{weight:'80',weightUnit:'kg',age:'25',gender:'male'}});
+  a.click('[data-tab="strength"]');a.click('[data-rank-view="ranks"]');
+  assert.match(a.find('.rank-card').textContent,/20 XP/);assert.match(a.find('.rank-card').textContent,/Confirm a standard free-barbell/);
+  a.fill('[data-rank-confirm]',true);
+  assert.match(a.find('.rank-benchmark').textContent,/37,875 submissions/);
+  assert.match(a.find('.rank-benchmark').textContent,/OpenPowerlifting/);
+  a.fill('[data-rank-setting="source"]','tested');assert.match(a.find('.rank-benchmark').textContent,/80–<90 kg/);
+  const saved=JSON.parse(a.w.localStorage.getItem('codex.workoutLoggerWeb.v1'));assert.equal(saved.ranking.source,'tested');
+  assert.equal(Object.values(saved.ranking.confirmations)[0].confirmed,true);
+  a.click('[data-rank-action="trend"]');assert.match(a.find('main.main').textContent,/Estimated Strength Trend/);
+  assert.equal(a.data().sessions[0].exercises[0].sets[0].weight,80);
+});
+test('rank profile controls rerender and recovery removes strength milestone prompts without removing personal XP',t=>{
+  const session={id:'s',gymId:'apartment',title:'Push',startedAt:new Date(Date.now()-2*86400000-3600000).toISOString(),finishedAt:new Date(Date.now()-2*86400000).toISOString(),recovery:{episodeId:'shoulder-initial',before:5},exercises:[{id:'e',name:'Bench Press',loadUnit:'kg',sets:[{weight:80,reps:5,recovery:{pain:5}}]}]};
+  const a=app(t,{sessions:[session],recovery:{enabled:true}});a.click('[data-tab="strength"]');a.click('[data-rank-view="ranks"]');
+  a.fill('[aria-label="Comparison bodyweight"]','80');a.fill('[aria-label="Comparison bodyweight unit"]','kg');a.fill('[aria-label="Comparison age"]','25');a.fill('[data-rank-setting="sex"]','M');
+  a.fill('[data-rank-confirm]',true);
+  assert.equal(a.data().profile.age,'25');assert.equal(a.data().ranking.sex,'M');
+  assert.match(a.find('.rank-card').textContent,/20 XP/);assert.match(a.find('.rank-pause').textContent,/paused/);
+  assert.equal(a.w.document.querySelector('.rank-next'),null);
+});
